@@ -410,3 +410,33 @@ class DeerAPITTS(OpenAITTS):
         if not base_url:
             base_url = "https://api.deerapi.com/v1"
         super().__init__(key, model_name, base_url, **kwargs)
+
+
+class OpenAIAPICompatibleTTS(OpenAITTS):
+    _FACTORY_NAME = "OpenAI-API-Compatible"
+
+    def __init__(self, key, model_name, base_url=None, **kwargs):
+        if not base_url:
+            raise ValueError("base_url is required for OpenAI-API-Compatible TTS")
+        super().__init__(key, model_name, base_url, **kwargs)
+
+    def tts(self, text, voice="alloy"):
+        """TTS with native MP3 support (real-time streaming)."""
+        text = self.normalize_text(text)
+        payload = {
+            "model": self.model_name,
+            "voice": voice,
+            "input": text,
+            "response_format": "mp3",
+        }
+
+        # Use streaming for real-time performance
+        response = requests.post(f"{self.base_url}/audio/speech", headers=self.headers, json=payload, stream=True)
+
+        if response.status_code != 200:
+            raise Exception(f"**Error**: {response.status_code}, {response.text}")
+
+        # Yield chunks directly from the response stream
+        for chunk in response.iter_content(chunk_size=1024):
+            if chunk:
+                yield chunk

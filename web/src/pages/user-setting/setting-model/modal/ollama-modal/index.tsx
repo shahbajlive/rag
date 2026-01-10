@@ -68,6 +68,13 @@ const optionsMap: Partial<
     { label: 'chat', value: 'chat' },
     { label: 'image2text', value: 'image2text' },
   ],
+  [LLMFactory.OpenAiAPICompatible]: [
+    { label: 'chat', value: 'chat' },
+    { label: 'embedding', value: 'embedding' },
+    { label: 'rerank', value: 'rerank' },
+    { label: 'image2text', value: 'image2text' },
+    { label: 'tts', value: 'tts' },
+  ],
   Default: [
     { label: 'chat', value: 'chat' },
     { label: 'embedding', value: 'embedding' },

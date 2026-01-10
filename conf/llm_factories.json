@@ -933,7 +933,7 @@
         {
             "name": "OpenAI-API-Compatible",
             "logo": "",
-            "tags": "LLM,TEXT EMBEDDING,SPEECH2TEXT,MODERATION",
+            "tags": "LLM,TEXT EMBEDDING,SPEECH2TEXT,TTS,MODERATION",
             "status": "1",
             "llm": [],
             "rank": "890"

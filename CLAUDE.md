@@ -10,6 +10,27 @@ RAGFlow is an open-source RAG (Retrieval-Augmented Generation) engine based on d
 - Microservices architecture with Docker deployment
 - Multiple data stores (MySQL, Elasticsearch/Infinity, Redis, MinIO)
 
+## Quick Start for Developers
+
+```bash
+# One-time setup (installs dependencies, configures environment)
+./manage.sh 1
+
+# Start development (Docker infra + native backend/frontend)
+./manage.sh 2
+
+# Stop development (Processes + Infrastructure)
+./manage.sh 3
+
+# Check status
+./manage.sh 6
+```
+
+**URLs when running:**
+- RAGFlow UI: http://localhost:9380
+- Frontend Dev: http://localhost:5173
+- MinIO Console: http://localhost:9001
+
 ## Architecture
 
 ### Backend (`/api/`)
