@@ -967,3 +967,22 @@ class JiekouAIEmbed(OpenAIEmbed):
         if not base_url:
             base_url = "https://api.jiekou.ai/openai/v1/embeddings"
         super().__init__(key, model_name, base_url)
+
+
+class OpenRouterEmbed(OpenAIEmbed):
+    _FACTORY_NAME = "OpenRouter"
+
+    def __init__(self, key, model_name, base_url="https://openrouter.ai/api/v1"):
+        if not base_url:
+            base_url = "https://openrouter.ai/api/v1"
+        # OpenRouter API key is stored as JSON string with "api_key" and "provider_order"
+        # Extract the actual API key from the JSON
+        if isinstance(key, str) and key.strip().startswith("{"):
+            try:
+                key_dict = json.loads(key)
+                api_key = key_dict.get("api_key", key)
+            except (json.JSONDecodeError, AttributeError):
+                api_key = key
+        else:
+            api_key = key
+        super().__init__(api_key, model_name, base_url)

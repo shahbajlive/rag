@@ -15,7 +15,7 @@
 #
 import random
 import pytest
-from test_web_api.common import forget_message, list_memory_message, get_message_content
+from test_web_api.test_common import forget_message, list_memory_message, get_message_content
 from configs import INVALID_API_TOKEN
 from libs.auth import RAGFlowWebApiAuth
 

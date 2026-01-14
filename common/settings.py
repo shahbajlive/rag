@@ -122,6 +122,21 @@ EMBEDDING_BATCH_SIZE: int = 16
 
 PARALLEL_DEVICES: int = 0
 
+# Working Memory Settings
+WORKING_MEMORY_MAX_SIZE = int(os.environ.get("WORKING_MEMORY_MAX_SIZE", 5242880))  # 5MB default (same as regular memory)
+WORKING_MEMORY_COMPRESSION_THRESHOLD = int(
+    os.environ.get("WORKING_MEMORY_COMPRESSION_THRESHOLD", 100)
+)  # Archive after N messages
+WORKING_MEMORY_AUTO_ARCHIVE = os.environ.get(
+    "WORKING_MEMORY_AUTO_ARCHIVE", "True"
+).lower() == "true"
+
+# Telegram Bot Settings
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
+TELEGRAM_WEBHOOK_URL = os.environ.get("TELEGRAM_WEBHOOK_URL")
+TELEGRAM_WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET")
+TELEGRAM_MAX_MESSAGE_LENGTH = int(os.environ.get("TELEGRAM_MAX_MESSAGE_LENGTH", 4096))
+
 STORAGE_IMPL_TYPE = os.getenv('STORAGE_IMPL', 'MINIO')
 STORAGE_IMPL = None
 

@@ -437,4 +437,24 @@ class Message(ComponentBase):
             "user_input": self._canvas.get_sys_query(),
             "agent_response": content
         }
-        return await queue_save_to_memory_task(self._param.memory_ids, message_dict)
+        
+        # Save to regular memory
+        result = await queue_save_to_memory_task(self._param.memory_ids, message_dict)
+        
+        # Also save to working memory if project_id exists
+        await self._save_to_working_memory(message_dict)
+        
+        return result
+    
+    async def _save_to_working_memory(self, message_dict: dict):
+        """Save message to working memory if project_id exists."""
+        if hasattr(self._canvas, 'project_id') and self._canvas.project_id:
+            try:
+                from memory.services.working_memory import WorkingMemoryService
+                await WorkingMemoryService.save_to_working_memory(
+                    project_id=self._canvas.project_id,
+                    tenant_id=self._canvas._tenant_id,
+                    message_dict=message_dict
+                )
+            except Exception as e:
+                logging.warning(f"Failed to save to working memory: {e}")

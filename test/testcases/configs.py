@@ -17,11 +17,13 @@ import os
 
 import pytest
 
-HOST_ADDRESS = os.getenv("HOST_ADDRESS", "http://127.0.0.1:9380")
+HOST_ADDRESS = os.getenv("HOST_ADDRESS", "http://127.0.0.1:9222")
 VERSION = "v1"
+# Support both ZHIPU_AI_API_KEY (legacy) and OPENROUTER_API_KEY
 ZHIPU_AI_API_KEY = os.getenv("ZHIPU_AI_API_KEY")
-if ZHIPU_AI_API_KEY is None:
-    pytest.exit("Error: Environment variable ZHIPU_AI_API_KEY must be set")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+if ZHIPU_AI_API_KEY is None and OPENROUTER_API_KEY is None:
+    pytest.exit("Error: Environment variable ZHIPU_AI_API_KEY or OPENROUTER_API_KEY must be set")
 
 EMAIL = "qa@infiniflow.org"
 # password is "123"

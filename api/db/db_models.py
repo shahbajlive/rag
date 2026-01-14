@@ -971,6 +971,31 @@ class MCPServer(DataBaseModel):
         db_table = "mcp_server"
 
 
+class AgentTemplate(DataBaseModel):
+    id = CharField(max_length=32, primary_key=True)
+    tenant_id = CharField(max_length=32, null=False, index=True)
+    name = CharField(max_length=128, null=False, index=True)
+    description = TextField(null=True)
+    avatar = TextField(null=True)
+    config = JSONField(null=False, default={})
+
+    class Meta:
+        db_table = "agent_template"
+
+
+class AgentAction(DataBaseModel):
+    id = CharField(max_length=32, primary_key=True)
+    session_id = CharField(max_length=32, null=False, index=True)
+    agent_id = CharField(max_length=32, null=False, index=True)
+    thought = TextField(null=True)
+    tool_call = JSONField(null=True)
+    outcome = TextField(null=True)
+    status = CharField(max_length=32, null=True)
+
+    class Meta:
+        db_table = "agent_action"
+
+
 class Search(DataBaseModel):
     id = CharField(max_length=32, primary_key=True)
     avatar = TextField(null=True, help_text="avatar base64 string")
@@ -1193,6 +1218,8 @@ class Memory(DataBaseModel):
     temperature = FloatField(default=0.5, index=False)
     system_prompt = TextField(null=True, help_text="system prompt", index=False)
     user_prompt = TextField(null=True, help_text="user prompt", index=False)
+    project_id = CharField(max_length=32, null=True, index=True, help_text="Project ID for working memory")
+    is_working_memory = BooleanField(default=False, index=True, help_text="True if this is project working memory")
 
     class Meta:
         db_table = "memory"
@@ -1204,6 +1231,77 @@ class SystemSettings(DataBaseModel):
     value = CharField(max_length=1024, null=False, index=False)
     class Meta:
         db_table = "system_settings"
+
+
+class AgentRelationship(DataBaseModel):
+    """Tracks parent-child relationships between agents for multi-agent cooperation."""
+    id = CharField(max_length=32, primary_key=True)
+    parent_agent_id = CharField(max_length=32, null=False, index=True,
+                                help_text="Parent agent/canvas ID")
+    child_agent_id = CharField(max_length=32, null=False, index=True,
+                               help_text="Child agent/canvas ID")
+    relationship_type = CharField(max_length=32, default="subordinate", index=True,
+                                  help_text="subordinate|peer|coordinator")
+    task_description = TextField(null=True,
+                                 help_text="Task assigned to child agent")
+    status = CharField(max_length=32, default="pending", index=True,
+                       help_text="pending|running|completed|failed|cancelled")
+    shared_context = JSONField(null=True,
+                               help_text="Shared context/working memory")
+    result = JSONField(null=True,
+                       help_text="Result from child agent")
+    error_message = TextField(null=True,
+                              help_text="Error message if failed")
+    retry_count = IntegerField(default=0,
+                               help_text="Number of retries attempted")
+    max_retries = IntegerField(default=3,
+                               help_text="Maximum retry attempts")
+    timeout_seconds = IntegerField(default=300,
+                                   help_text="Execution timeout in seconds")
+    token_usage = JSONField(null=True,
+                            help_text="Token usage statistics")
+    depth = IntegerField(default=0, index=True,
+                         help_text="Nesting depth (0=root)")
+    completed_at = DateTimeField(null=True, index=True)
+
+    class Meta:
+        db_table = "agent_relationships"
+
+
+class TelegramUser(DataBaseModel):
+    """Maps Telegram users to RAGFlow users for Telegram bot integration."""
+    telegram_user_id = BigIntegerField(primary_key=True, help_text="Telegram user ID")
+    ragflow_user_id = CharField(max_length=32, null=True, help_text="RAGFlow user/tenant ID", index=True)
+    telegram_username = CharField(max_length=255, null=True, help_text="Telegram username")
+    first_name = CharField(max_length=255, null=True)
+    last_name = CharField(max_length=255, null=True)
+    language_code = CharField(max_length=10, null=True, default="en")
+    default_agent_id = CharField(max_length=32, null=True, help_text="Default agent for conversations", index=True)
+    is_linked = BooleanField(default=False, help_text="Whether account is linked to RAGFlow", index=True)
+
+    def __str__(self):
+        return f"TelegramUser({self.telegram_user_id}, {self.telegram_username})"
+
+    class Meta:
+        db_table = "telegram_users"
+
+
+class TelegramSession(DataBaseModel):
+    """Manages Telegram conversation sessions."""
+    id = CharField(max_length=32, primary_key=True)
+    telegram_user_id = BigIntegerField(null=False, index=True, help_text="Telegram user ID")
+    agent_id = CharField(max_length=32, null=True, index=True, help_text="Agent/canvas ID")
+    api_session_id = CharField(max_length=32, null=True, index=True, help_text="RAGFlow API session ID")
+    chat_id = BigIntegerField(null=False, index=True, help_text="Telegram chat ID")
+    state = CharField(max_length=32, default="active", help_text="active|paused|archived", index=True)
+    message_count = IntegerField(default=0, help_text="Number of messages in session")
+
+    def __str__(self):
+        return f"TelegramSession({self.id}, agent={self.agent_id})"
+
+    class Meta:
+        db_table = "telegram_sessions"
+
 
 def alter_db_add_column(migrator, table_name, column_name, column_type):
     try:
@@ -1260,6 +1358,8 @@ def migrate_db():
     alter_db_add_column(migrator, "task", "chunk_ids", LongTextField(null=True, help_text="chunk ids", default=""))
     alter_db_add_column(migrator, "conversation", "user_id", CharField(max_length=255, null=True, help_text="user_id", index=True))
     alter_db_add_column(migrator, "document", "meta_fields", JSONField(null=True, default={}))
+    alter_db_add_column(migrator, "memory", "project_id", CharField(max_length=32, null=True, help_text="Project ID for working memory", index=True))
+    alter_db_add_column(migrator, "memory", "is_working_memory", BooleanField(default=False, help_text="True if this is project working memory", index=True))
     alter_db_add_column(migrator, "task", "task_type", CharField(max_length=32, null=False, default=""))
     alter_db_add_column(migrator, "task", "priority", IntegerField(default=0))
     alter_db_add_column(migrator, "user_canvas", "permission", CharField(max_length=16, null=False, help_text="me|team", default="me", index=True))

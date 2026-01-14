@@ -373,3 +373,56 @@ def get_message_content(auth, memory_id: str, message_id: int):
     url = f"{HOST_ADDRESS}{MESSAGE_API_URL}/{memory_id}:{message_id}/content"
     res = requests.get(url=url, headers=HEADERS, auth=auth)
     return res.json()
+
+
+# WORKING MEMORY APP
+def create_working_memory(auth, payload=None):
+    url = f"{HOST_ADDRESS}{MEMORY_API_URL}/working_memory"
+    res = requests.post(url=url, headers=HEADERS, auth=auth, json=payload)
+    return res.json()
+
+
+def get_working_memory(auth, project_id: str):
+    url = f"{HOST_ADDRESS}{MEMORY_API_URL}/working_memory/{project_id}"
+    res = requests.get(url=url, headers=HEADERS, auth=auth)
+    return res.json()
+
+
+def query_working_memory(auth, project_id: str, payload=None):
+    url = f"{HOST_ADDRESS}{MEMORY_API_URL}/working_memory/{project_id}/query"
+    res = requests.post(url=url, headers=HEADERS, auth=auth, json=payload)
+    return res.json()
+
+
+def list_working_memory_messages(auth, project_id: str, params=None):
+    url = f"{HOST_ADDRESS}{MEMORY_API_URL}/working_memory/{project_id}/messages"
+    if params:
+        query_parts = []
+        for key, value in params.items():
+            if isinstance(value, list):
+                for item in value:
+                    query_parts.append(f"{key}={item}")
+            else:
+                query_parts.append(f"{key}={value}")
+        query_string = "&".join(query_parts)
+        url = f"{url}?{query_string}"
+    res = requests.get(url=url, headers=HEADERS, auth=auth)
+    return res.json()
+
+
+def update_working_memory_message(auth, project_id: str, message_id: str, payload=None):
+    url = f"{HOST_ADDRESS}{MEMORY_API_URL}/working_memory/{project_id}/messages/{message_id}"
+    res = requests.put(url=url, headers=HEADERS, auth=auth, json=payload)
+    return res.json()
+
+
+def delete_working_memory_message(auth, project_id: str, message_id: str):
+    url = f"{HOST_ADDRESS}{MEMORY_API_URL}/working_memory/{project_id}/messages/{message_id}"
+    res = requests.delete(url=url, headers=HEADERS, auth=auth)
+    return res.json()
+
+
+def add_manual_working_memory_entry(auth, project_id: str, payload=None):
+    url = f"{HOST_ADDRESS}{MEMORY_API_URL}/working_memory/{project_id}/messages/manual"
+    res = requests.post(url=url, headers=HEADERS, auth=auth, json=payload)
+    return res.json()

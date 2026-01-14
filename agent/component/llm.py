@@ -151,10 +151,58 @@ class LLM(ComponentBase):
 
         msg, sys_prompt = self._sys_prompt_and_msg(self._canvas.get_history(self._param.message_history_window_size)[:-1], args)
         user_defined_prompt, sys_prompt = self._extract_prompts(sys_prompt)
+        
+        # TODO: how better we can add priority. 
+        # Add working memory context (highest priority)
+        working_memory_context = self._get_working_memory_context(args)
+        if working_memory_context:
+            sys_prompt = f"{working_memory_context}\n\n{sys_prompt}"
+        
         if self._param.cite and self._canvas.get_reference()["chunks"]:
             sys_prompt += citation_prompt(user_defined_prompt)
 
         return sys_prompt, msg, user_defined_prompt
+    
+    def _get_working_memory_context(self, args: dict) -> str:
+        """Query working memory and return formatted context."""
+        if not hasattr(self._canvas, 'project_id') or not self._canvas.project_id:
+            return ""
+        
+        try:
+            from memory.services.working_memory import WorkingMemoryService
+            
+            # Extract query from args if available
+            query = args.get("sys.query", "")
+            if not query:
+                # Try to get query from canvas
+                query = self._canvas.get_sys_query() if hasattr(self._canvas, 'get_sys_query') else ""
+            
+            if not query:
+                return ""
+            
+            # Query working memory
+            working_mem_results = WorkingMemoryService.query_working_memory(
+                project_id=self._canvas.project_id,
+                tenant_id=self._canvas.get_tenant_id(),
+                query=query,
+                top_k=5
+            )
+            
+            if not working_mem_results:
+                return ""
+            
+            # Format working memory context
+            context_parts = ["=== Project Working Memory ==="]
+            for result in working_mem_results:
+                if isinstance(result, dict):
+                    content = result.get("content", "")
+                    if content:
+                        context_parts.append(content)
+            
+            return "\n".join(context_parts) if len(context_parts) > 1 else ""
+        except Exception as e:
+            logging.warning(f"Failed to query working memory: {e}")
+            return ""
 
     def _extract_prompts(self, sys_prompt):
         pts = {}

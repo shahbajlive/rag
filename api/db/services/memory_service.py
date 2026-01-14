@@ -87,23 +87,36 @@ class MemoryService(CommonService):
             cls.model.permissions,
             cls.model.description,
             cls.model.create_time,
-            cls.model.create_date
+            cls.model.create_date,
+            cls.model.project_id,
+            cls.model.is_working_memory
         ]
         memories = cls.model.select(*fields).join(User, on=(cls.model.tenant_id == User.id))
         if filter_dict.get("tenant_id"):
-            memories = memories.where(cls.model.tenant_id.in_(filter_dict["tenant_id"]))
+            # Handle both list and string for tenant_id
+            tenant_id = filter_dict["tenant_id"]
+            if isinstance(tenant_id, list):
+                memories = memories.where(cls.model.tenant_id.in_(tenant_id))
+            else:
+                memories = memories.where(cls.model.tenant_id == tenant_id)
         if filter_dict.get("memory_type"):
             memory_type_int = calculate_memory_type(filter_dict["memory_type"])
             memories = memories.where(cls.model.memory_type.bin_and(memory_type_int) > 0)
         if filter_dict.get("storage_type"):
             memories = memories.where(cls.model.storage_type == filter_dict["storage_type"])
+        if filter_dict.get("project_id"):
+            memories = memories.where(cls.model.project_id == filter_dict["project_id"])
+        if filter_dict.get("is_working_memory") is not None:
+            memories = memories.where(cls.model.is_working_memory == filter_dict["is_working_memory"])
         if keywords:
             memories = memories.where(cls.model.name.contains(keywords))
         count = memories.count()
         memories = memories.order_by(cls.model.update_time.desc())
         memories = memories.paginate(page, page_size)
 
-        return list(memories.dicts()), count
+        # Convert to model objects instead of dicts to preserve all fields
+        memory_list = list(memories)
+        return memory_list, count
 
     @classmethod
     @DB.connection_context()

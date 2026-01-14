@@ -102,7 +102,7 @@ LITELLM_PROVIDER_PREFIX = {
     SupportedLiteLLMProvider.LongCat: "openai/",
     SupportedLiteLLMProvider.CometAPI: "openai/",
     SupportedLiteLLMProvider.SILICONFLOW: "openai/",
-    SupportedLiteLLMProvider.OpenRouter: "openai/",
+    SupportedLiteLLMProvider.OpenRouter: "openrouter/",
     SupportedLiteLLMProvider.StepFun: "openai/",
     SupportedLiteLLMProvider.PPIO: "openai/",
     SupportedLiteLLMProvider.PerfXCloud: "openai/",

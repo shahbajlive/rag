@@ -194,8 +194,12 @@ async def list_memory():
         filter_dict["memory_type"] = memory_types
 
         memory_list, count = MemoryService.get_by_filter(filter_dict, keywords, page, page_size)
-        [memory.update({"memory_type": get_memory_type_human(memory["memory_type"])}) for memory in memory_list]
-        return get_json_result(message=True, data={"memory_list": memory_list, "total_count": count})
+        # Convert Memory objects to dictionaries and format memory_type
+        memory_dict_list = []
+        for memory in memory_list:
+            memory_dict = format_ret_data_from_memory(memory)
+            memory_dict_list.append(memory_dict)
+        return get_json_result(message=True, data={"memory_list": memory_dict_list, "total_count": count})
 
     except Exception as e:
         logging.error(e)
@@ -244,3 +248,180 @@ async def get_memory_detail(memory_id):
         for extract_msg in message["extract"]:
             extract_msg["agent_name"] = agent_name_mapping.get(extract_msg["agent_id"], "Unknown")
     return get_json_result(data={"messages": messages, "storage_type": memory.storage_type}, message=True)
+
+
+# Working Memory Endpoints
+@manager.route('/working_memory', methods=['POST'])  # noqa: F821
+@login_required
+@validate_request("project_id", "name", "embd_id", "llm_id")
+async def create_working_memory():
+    """Create working memory for a project."""
+    req = await get_request_json()
+    from memory.services.working_memory import WorkingMemoryService
+    
+    success, result = WorkingMemoryService.create_project_working_memory(
+        project_id=req["project_id"],
+        tenant_id=current_user.id,
+        name=req["name"],
+        embd_id=req["embd_id"],
+        llm_id=req["llm_id"],
+        memory_type=req.get("memory_type", ["raw", "semantic"])
+    )
+    
+    if success:
+        return get_json_result(data=format_ret_data_from_memory(result), message=True)
+    return get_json_result(code=RetCode.SERVER_ERROR, message=result)
+
+
+@manager.route('/working_memory/<project_id>', methods=['GET'])  # noqa: F821
+@login_required
+async def get_working_memory(project_id: str):
+    """Get working memory for a project."""
+    from memory.services.working_memory import WorkingMemoryService
+    
+    memory = WorkingMemoryService.get_project_working_memory(
+        project_id=project_id,
+        tenant_id=current_user.id
+    )
+    if not memory:
+        return get_json_result(code=RetCode.NOT_FOUND, 
+                             message=f"Working memory not found for project {project_id}")
+    
+    return get_json_result(data=format_ret_data_from_memory(memory), message=True)
+
+
+@manager.route('/working_memory/<project_id>/query', methods=['POST'])  # noqa: F821
+@login_required
+@validate_request("query")
+async def query_working_memory(project_id: str):
+    """Query working memory for project context."""
+    req = await get_request_json()
+    from memory.services.working_memory import WorkingMemoryService
+    
+    results = WorkingMemoryService.query_working_memory(
+        project_id=project_id,
+        tenant_id=current_user.id,
+        query=req["query"],
+        top_k=req.get("top_k", 5),
+        agent_ids=req.get("agent_ids")
+    )
+    
+    return get_json_result(data=results, message=True)
+
+
+@manager.route('/working_memory/<project_id>/messages', methods=['GET'])  # noqa: F821
+@login_required
+async def list_working_memory_messages(project_id: str):
+    """List messages in working memory (Agent Zero style viewer)."""
+    from memory.services.working_memory import WorkingMemoryService
+    from memory.services.messages import MessageService
+    
+    memory = WorkingMemoryService.get_project_working_memory(
+        project_id=project_id,
+        tenant_id=current_user.id
+    )
+    if not memory:
+        return get_json_result(code=RetCode.NOT_FOUND, 
+                             message=f"Working memory not found for project {project_id}")
+    
+    page = int(request.args.get("page", 1))
+    page_size = int(request.args.get("page_size", 50))
+    agent_id = request.args.get("agent_id")
+    session_id = request.args.get("session_id")
+    
+    # Use MessageService.list_message for pagination
+    agent_ids = [agent_id] if agent_id else None
+    result = MessageService.list_message(
+        uid=project_id,
+        memory_id=memory.id,
+        agent_ids=agent_ids,
+        keywords=session_id,
+        page=page,
+        page_size=page_size
+    )
+    
+    return get_json_result(data=result, message=True)
+
+
+@manager.route('/working_memory/<project_id>/messages/<message_id>', methods=['PUT'])  # noqa: F821
+@login_required
+@validate_request("content")
+async def update_working_memory_message(project_id: str, message_id: str):
+    """Update a message in working memory."""
+    from memory.services.working_memory import WorkingMemoryService
+    from memory.services.messages import MessageService
+    
+    memory = WorkingMemoryService.get_project_working_memory(
+        project_id=project_id,
+        tenant_id=current_user.id
+    )
+    if not memory:
+        return get_json_result(code=RetCode.NOT_FOUND, 
+                             message=f"Working memory not found for project {project_id}")
+    
+    req = await get_request_json()
+    update_dict = {
+        "content": req["content"]
+    }
+    if "message_type" in req:
+        update_dict["message_type"] = req["message_type"]
+    
+    MessageService.update_message(
+        condition={"message_id": message_id},
+        update_dict=update_dict,
+        uid=project_id,
+        memory_id=memory.id
+    )
+    
+    return get_json_result(data={"message": "Updated successfully"}, message=True)
+
+
+@manager.route('/working_memory/<project_id>/messages/<message_id>', methods=['DELETE'])  # noqa: F821
+@login_required
+async def delete_working_memory_message(project_id: str, message_id: str):
+    """Delete a message from working memory."""
+    from memory.services.working_memory import WorkingMemoryService
+    from memory.services.messages import MessageService
+    
+    memory = WorkingMemoryService.get_project_working_memory(
+        project_id=project_id,
+        tenant_id=current_user.id
+    )
+    if not memory:
+        return get_json_result(code=RetCode.NOT_FOUND, 
+                             message=f"Working memory not found for project {project_id}")
+    
+    MessageService.delete_message(
+        condition={"message_id": message_id},
+        uid=project_id,
+        memory_id=memory.id
+    )
+    
+    return get_json_result(data={"message": "Deleted successfully"}, message=True)
+
+
+@manager.route('/working_memory/<project_id>/messages/manual', methods=['POST'])  # noqa: F821
+@login_required
+@validate_request("content")
+async def add_manual_working_memory_entry(project_id: str):
+    """Add manual entry to working memory."""
+    from memory.services.working_memory import WorkingMemoryService
+    
+    req = await get_request_json()
+    message_dict = {
+        "user_id": current_user.id,
+        "agent_id": req.get("agent_id", "manual"),
+        "session_id": req.get("session_id", "manual_session"),
+        "user_input": "",
+        "agent_response": req["content"]
+    }
+    
+    success, result = await WorkingMemoryService.save_to_working_memory(
+        project_id=project_id,
+        tenant_id=current_user.id,
+        message_dict=message_dict
+    )
+    
+    if success:
+        return get_json_result(data={"message": "Entry added successfully"}, message=True)
+    return get_json_result(code=RetCode.SERVER_ERROR, message=result)

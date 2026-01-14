@@ -924,3 +924,233 @@ async def webhook_trace(agent_id: str):
             "finished": finished,
         }
     )
+
+
+# ============================================================================
+# Multi-Agent Cooperation Endpoints
+# ============================================================================
+
+@manager.route('/agents/<agent_id>/spawn', methods=['POST'])  # noqa: F821
+@token_required
+async def spawn_subagent(tenant_id, agent_id):
+    """
+    Spawn a subordinate agent for a specific task.
+    
+    Request body:
+    {
+        "task_description": "Description of the task",
+        "specialized_role": "researcher|analyst|coordinator|etc",
+        "working_memory_id": "optional working memory ID to share",
+        "depth": 0,  // optional, current nesting depth
+        "timeout_seconds": 300,  // optional
+        "max_retries": 3  // optional
+    }
+    """
+    from agent.orchestration.orchestrator import AgentOrchestrator
+    
+    req = await get_request_json()
+    
+    # Verify agent ownership
+    if not UserCanvasService.query(user_id=tenant_id, id=agent_id):
+        return get_json_result(
+            data=False, 
+            message="Only owner of agent authorized for this operation.",
+            code=RetCode.OPERATING_ERROR
+        )
+    
+    # Get parent canvas
+    e, canvas_data = UserCanvasService.get_by_canvas_id(agent_id)
+    if not e:
+        return get_error_data_result("Agent not found")
+    
+    # Create Canvas object
+    dsl = canvas_data.get("dsl", {})
+    if not isinstance(dsl, str):
+        dsl = json.dumps(dsl, ensure_ascii=False)
+    
+    canvas = Canvas(dsl=dsl, tenant_id=tenant_id, canvas_id=agent_id)
+    canvas.title = canvas_data.get("title", "Agent")
+    
+    try:
+        subagent_id, relationship = await AgentOrchestrator.spawn_subagent(
+            parent_agent_id=agent_id,
+            parent_canvas=canvas,
+            task_description=req.get("task_description", ""),
+            specialized_role=req.get("specialized_role"),
+            shared_working_memory_id=req.get("working_memory_id"),
+            depth=req.get("depth", 0),
+            timeout_seconds=req.get("timeout_seconds"),
+            max_retries=req.get("max_retries")
+        )
+        
+        return get_json_result(data={
+            "subagent_id": subagent_id,
+            "relationship_id": relationship.id,
+            "status": relationship.status
+        })
+    except ValueError as e:
+        return get_error_data_result(str(e))
+    except Exception as e:
+        logging.exception(f"Failed to spawn subagent: {e}")
+        return get_error_data_result(f"Failed to spawn subagent: {str(e)}")
+
+
+@manager.route('/agents/<agent_id>/coordinate', methods=['POST'])  # noqa: F821
+@token_required
+async def coordinate_agents(tenant_id, agent_id):
+    """
+    Coordinate multiple subagents to work on a complex task.
+    
+    Request body:
+    {
+        "queries": [
+            {
+                "task_description": "Research task",
+                "query": "What is X?",
+                "specialized_role": "researcher"
+            },
+            {
+                "task_description": "Analysis task",
+                "query": "Analyze Y",
+                "specialized_role": "analyst"
+            }
+        ],
+        "strategy": "parallel|sequential|hierarchical",
+        "aggregate_strategy": "concatenate|structured"
+    }
+    """
+    from agent.orchestration.orchestrator import AgentOrchestrator
+    
+    req = await get_request_json()
+    
+    # Verify agent ownership
+    if not UserCanvasService.query(user_id=tenant_id, id=agent_id):
+        return get_json_result(
+            data=False,
+            message="Only owner of agent authorized for this operation.",
+            code=RetCode.OPERATING_ERROR
+        )
+    
+    queries = req.get("queries", [])
+    strategy = req.get("strategy", "parallel")
+    
+    if not queries:
+        return get_error_data_result("No queries provided")
+    
+    try:
+        results = await AgentOrchestrator.coordinate_agents(
+            parent_agent_id=agent_id,
+            queries=queries,
+            tenant_id=tenant_id,
+            strategy=strategy
+        )
+        
+        aggregated = AgentOrchestrator.aggregate_results(
+            results,
+            req.get("aggregate_strategy", "concatenate")
+        )
+        
+        return get_json_result(data={
+            "results": results,
+            "aggregated": aggregated,
+            "total": len(results),
+            "successful": len([r for r in results if "error" not in r])
+        })
+    except ValueError as e:
+        return get_error_data_result(str(e))
+    except Exception as e:
+        logging.exception(f"Failed to coordinate agents: {e}")
+        return get_error_data_result(f"Failed to coordinate agents: {str(e)}")
+
+
+@manager.route('/agents/<agent_id>/relationships', methods=['GET'])  # noqa: F821
+@token_required
+def get_agent_relationships(tenant_id, agent_id):
+    """
+    Get agent relationships (both as parent and child).
+    
+    Returns workflow status including:
+    - Subagents spawned by this agent
+    - Parent agents if this is a subagent
+    - Resource usage statistics
+    """
+    from agent.orchestration.orchestrator import AgentOrchestrator
+    
+    # Verify agent access
+    if not UserCanvasService.query(user_id=tenant_id, id=agent_id):
+        # Check if user has access via team permission
+        e, canvas_data = UserCanvasService.get_by_canvas_id(agent_id)
+        if not e:
+            return get_error_data_result("Agent not found")
+    
+    try:
+        status = AgentOrchestrator.get_workflow_status(agent_id)
+        return get_json_result(data=status)
+    except Exception as e:
+        logging.exception(f"Failed to get agent relationships: {e}")
+        return get_error_data_result(f"Failed to get relationships: {str(e)}")
+
+
+@manager.route('/agents/<agent_id>/subagents/<relationship_id>/cancel', methods=['POST'])  # noqa: F821
+@token_required
+def cancel_subagent(tenant_id, agent_id, relationship_id):
+    """
+    Cancel a running or pending subagent.
+    """
+    from agent.orchestration.orchestrator import AgentOrchestrator
+    from api.db.db_models import AgentRelationship, DB
+    
+    # Verify agent ownership
+    if not UserCanvasService.query(user_id=tenant_id, id=agent_id):
+        return get_json_result(
+            data=False,
+            message="Only owner of agent authorized for this operation.",
+            code=RetCode.OPERATING_ERROR
+        )
+    
+    # Verify relationship belongs to this agent
+    with DB.connection_context():
+        rel = AgentRelationship.select().where(
+            AgentRelationship.id == relationship_id,
+            AgentRelationship.parent_agent_id == agent_id
+        ).first()
+        
+        if not rel:
+            return get_error_data_result("Relationship not found or does not belong to this agent")
+    
+    try:
+        cancelled = AgentOrchestrator.cancel_subagent(relationship_id)
+        if cancelled:
+            return get_json_result(data={"status": "cancelled", "relationship_id": relationship_id})
+        else:
+            return get_error_data_result("Could not cancel subagent (may already be completed)")
+    except Exception as e:
+        logging.exception(f"Failed to cancel subagent: {e}")
+        return get_error_data_result(f"Failed to cancel subagent: {str(e)}")
+
+
+@manager.route('/agents/<agent_id>/workflow/cancel', methods=['POST'])  # noqa: F821
+@token_required
+def cancel_workflow(tenant_id, agent_id):
+    """
+    Cancel all subagents in a workflow.
+    """
+    from agent.orchestration.orchestrator import AgentOrchestrator
+    
+    # Verify agent ownership
+    if not UserCanvasService.query(user_id=tenant_id, id=agent_id):
+        return get_json_result(
+            data=False,
+            message="Only owner of agent authorized for this operation.",
+            code=RetCode.OPERATING_ERROR
+        )
+    
+    try:
+        cancelled_count = AgentOrchestrator.cancel_workflow(agent_id)
+        return get_json_result(data={
+            "status": "cancelled",
+            "cancelled_count": cancelled_count
+        })
+    except Exception as e:
+        logging.exception(f"Failed to cancel workflow: {e}")
+        return get_error_data_result(f"Failed to cancel workflow: {str(e)}")

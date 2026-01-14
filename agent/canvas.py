@@ -288,6 +288,8 @@ class Canvas(Graph):
         self.variables = {}
         super().__init__(dsl, tenant_id, task_id)
         self._id = canvas_id
+        self.project_id = None  # NEW: Project ID from DSL
+        self.working_memory_id = None  # NEW: Working memory ID
 
     def load(self):
         super().load()
@@ -308,6 +310,23 @@ class Canvas(Graph):
 
         self.retrieval = self.dsl["retrieval"]
         self.memory = self.dsl.get("memory", [])
+        
+        # NEW: Load working memory if project_id exists
+        self.project_id = self.dsl.get("project_id")
+        if self.project_id:
+            try:
+                from memory.services.working_memory import WorkingMemoryService
+                working_memory = WorkingMemoryService.get_project_working_memory(
+                    project_id=self.project_id,
+                    tenant_id=self._tenant_id
+                )
+                if working_memory:
+                    self.working_memory_id = working_memory.id
+                    # Add to memory list if not already present
+                    if self.working_memory_id not in self.memory:
+                        self.memory.append(self.working_memory_id)
+            except Exception as e:
+                logging.warning(f"Failed to load working memory for project {self.project_id}: {e}")
 
     def __str__(self):
         self.dsl["history"] = self.history

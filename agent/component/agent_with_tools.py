@@ -28,11 +28,14 @@ from agent.tools.base import LLMToolPluginCallSession, ToolParamBase, ToolBase, 
 from api.db.services.llm_service import LLMBundle
 from api.db.services.tenant_llm_service import TenantLLMService
 from api.db.services.mcp_server_service import MCPServerService
+from api.db.services.agent_template_service import AgentTemplateService
 from common.connection_utils import timeout
 from rag.prompts.generator import next_step_async, COMPLETE_TASK, \
     citation_prompt, kb_prompt, citation_plus, full_question, message_fit_in, structured_output_prompt
 from common.mcp_tool_call_conn import MCPToolCallSession, mcp_tool_metadata_to_openai_tool
 from agent.component.llm import LLMParam, LLM
+from api.db.services.agent_action_service import AgentActionService
+from common.misc_utils import get_uuid
 
 
 class AgentParam(LLMParam, ToolParamBase):
@@ -76,12 +79,36 @@ class AgentParam(LLMParam, ToolParamBase):
         self.mcp = []
         self.max_rounds = 5
         self.description = ""
+        self.template_id = ""
+        
+        # Multi-agent cooperation parameters
+        self.spawn_subagents = False  # Enable subagent spawning
+        self.max_subagents = 3  # Maximum number of subagents to spawn
+        self.subagent_strategy = "parallel"  # parallel|sequential|hierarchical
+        self.subagent_timeout = 300  # Timeout for subagent execution in seconds
+        self.subagent_max_retries = 3  # Maximum retry attempts for failed subagents
+        self.aggregate_strategy = "concatenate"  # concatenate|summarize|structured
 
 
 class Agent(LLM, ToolBase):
     component_name = "Agent"
 
     def __init__(self, canvas, id, param: LLMParam):
+        # Hydrate from template if template_id is provided
+        if hasattr(param, "template_id") and param.template_id:
+            template = AgentTemplateService.get_by_id(param.template_id)
+            if template:
+                logging.info(f"Hydrating Agent {id} from template {param.template_id}")
+                # Override system prompt if present in template config
+                if template.config.get("sys_prompt"):
+                    param.system = template.config["sys_prompt"]
+                # Append tools from template if present
+                if template.config.get("tools"):
+                    param.tools.extend(template.config["tools"])
+                # Append MCP servers from template if present
+                if template.config.get("mcp"):
+                    param.mcp.extend(template.config["mcp"])
+
         LLM.__init__(self, canvas, id, param)
         self.tools = {}
         for idx, cpn in enumerate(self._param.tools):
@@ -302,11 +329,26 @@ class Agent(LLM, ToolBase):
             return task_desc
 
 
-        async def use_tool_async(name, args):
+        async def use_tool_async(name, args, thought=""):
             nonlocal hist, use_tools, last_calling
             logging.info(f"{last_calling=} == {name=}")
             last_calling = name
             tool_response = await self.toolcall_session.tool_call_async(name, args)
+
+            # Log Agent Action
+            try:
+                AgentActionService.save(
+                    id=get_uuid(),
+                    session_id=getattr(self._canvas, "task_id", "unknown"),
+                    agent_id=self._id,
+                    thought=thought,
+                    tool_call={"name": name, "arguments": args},
+                    outcome=str(tool_response),
+                    status="success"
+                )
+            except Exception as e:
+                logging.error(f"Failed to log agent action: {e}")
+
             use_tools.append({
                 "name": name,
                 "arguments": args,
@@ -396,9 +438,7 @@ class Agent(LLM, ToolBase):
                         append_user_content(hist, f"Respond with a formal answer. FORGET(DO NOT mention) about `{COMPLETE_TASK}`. The language for the response MUST be as the same as the first user request.\n")
                         async for txt, tkcnt in complete():
                             yield txt, tkcnt
-                        return
-
-                    tool_tasks.append(asyncio.create_task(use_tool_async(name, args)))
+                    tool_tasks.append(asyncio.create_task(use_tool_async(name, args, thought=response)))
 
                 results = await asyncio.gather(*tool_tasks) if tool_tasks else []
                 st = timer()

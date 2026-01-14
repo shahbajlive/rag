@@ -16,3 +16,12 @@
 
 FLOAT_ZERO = 1e-8
 PARAM_MAXDEPTH = 5
+
+# Multi-Agent Cooperation Configuration
+MAX_SUBAGENT_DEPTH = 3          # Maximum nesting depth for subagents
+MAX_SUBAGENTS_PER_AGENT = 10    # Maximum subagents a single agent can spawn
+MAX_TOTAL_SUBAGENTS = 50        # Maximum total subagents in a workflow
+DEFAULT_SUBAGENT_TIMEOUT = 300  # Default timeout in seconds
+MAX_SUBAGENT_TIMEOUT = 1800     # Maximum allowed timeout
+DEFAULT_MAX_RETRIES = 3         # Default retry attempts
+MAX_TOTAL_TOKENS = 1000000      # Maximum tokens across all subagents

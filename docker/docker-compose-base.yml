@@ -3,6 +3,9 @@ services:
     profiles:
       - elasticsearch
     image: elasticsearch:${STACK_VERSION}
+    # ARM64/M4 MacBook: Force x86_64 emulation to avoid JVM SVE crashes
+    # The JVM option -XX:UseSVE=0 doesn't work reliably, so use emulation instead
+    platform: linux/amd64
     volumes:
       - esdata01:/usr/share/elasticsearch/data
     ports:
@@ -19,6 +22,8 @@ services:
       - cluster.routing.allocation.disk.watermark.low=5gb
       - cluster.routing.allocation.disk.watermark.high=3gb
       - cluster.routing.allocation.disk.watermark.flood_stage=2gb
+      # ARM64/M4 MacBook: Using x86_64 emulation (platform: linux/amd64) to avoid SVE issues
+      # No need for ES_JAVA_OPTS with SVE option when using x86_64 emulation
     mem_limit: ${MEM_LIMIT}
     ulimits:
       memlock:
@@ -36,7 +41,7 @@ services:
   opensearch01:
     profiles:
       - opensearch
-    image: hub.icert.top/opensearchproject/opensearch:2.19.1
+    image: opensearchproject/opensearch:2.19.1
     volumes:
       - osdata01:/usr/share/opensearch/data
     ports:
@@ -50,7 +55,7 @@ services:
       - discovery.type=single-node
       - plugins.security.disabled=false
       - plugins.security.ssl.http.enabled=false
-      - plugins.security.ssl.transport.enabled=true
+      - plugins.security.ssl.transport.ssl.enabled=true
       - cluster.routing.allocation.disk.watermark.low=5gb
       - cluster.routing.allocation.disk.watermark.high=3gb
       - cluster.routing.allocation.disk.watermark.flood_stage=2gb

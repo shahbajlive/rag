@@ -17,7 +17,7 @@ from typing import List
 from common.constants import MemoryType
 
 def format_ret_data_from_memory(memory):
-    return {
+    result = {
         "id": memory.id,
         "name": memory.name,
         "avatar": memory.avatar,
@@ -39,6 +39,12 @@ def format_ret_data_from_memory(memory):
         "update_time": memory.update_time,
         "update_date": memory.update_date
     }
+    # Add working memory fields if they exist
+    if hasattr(memory, "project_id"):
+        result["project_id"] = memory.project_id
+    if hasattr(memory, "is_working_memory"):
+        result["is_working_memory"] = memory.is_working_memory
+    return result
 
 
 def get_memory_type_human(memory_type: int) -> List[str]:
